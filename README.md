@@ -184,10 +184,24 @@ npm install
 npx playwright install chromium
 
 npx tsx packages/cli/src/index.ts doctor
-npx tsx packages/cli/src/index.ts crawl https://example.com
+npx tsx packages/cli/src/index.ts crawl https://www.iana.org/help/example-domains
 ```
 
-Nothing else is required. Tool generation and the agent tiers call a model, so they are
+**Optional IP protection during onboarding.** Each user can skip IPRoyal. Skipping
+keeps ordinary public reads available and leaves any existing settings alone.
+Requests requiring protection stop if no suitable proxy is configured.
+On your own engine host, run `npm run setup:iproyal` in a private terminal.
+The prompt defaults to No. If enabled, enter the HTTP(S) proxy URL with
+percent-encoded credentials at the hidden prompt. No traffic is sent during setup.
+
+The user service reads `~/.config/hypercrawl/iproyal.env` on restart. For standalone
+stdio, launch with `node --env-file="$HOME/.config/hypercrawl/iproyal.env" --import tsx packages/cli/src/index.ts serve`.
+To opt out, remove this optional file and restart the engine without proxy variables.
+On shared infrastructure, isolate each user's engine and secrets. Never point a
+shared process at a personal file or send a proxy URL to a chat or MCP tool.
+[Check the exit before relying on it](#where-a-read-runs).
+
+Tool generation and the agent tiers call a model, so they are
 off until you set `HYPERCRAWL_LLM=1` and a model credential such as `ANTHROPIC_API_KEY`
 (see [Model-backed paths](docs/USAGE.md#model-backed-paths-opt-in)). Every other setting is
 optional; see [docs/CONFIG.md](docs/CONFIG.md).

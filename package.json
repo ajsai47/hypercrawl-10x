@@ -16,6 +16,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json",
     "build:serve": "node deploy/build-serve.mjs",
+    "setup:iproyal": "bash scripts/setup-iproyal.sh",
     "doctor": "tsx packages/cli/src/index.ts doctor",
     "serve": "tsx packages/cli/src/index.ts serve",
     "bench": "tsx bench/run.ts",
