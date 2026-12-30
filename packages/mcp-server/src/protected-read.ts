@@ -15,6 +15,7 @@ export async function protectedReader(seed: string, options: {
   env?: NodeJS.ProcessEnv;
   fetchBytes?: DocumentFetcher;
   signal?: AbortSignal;
+  onStatus?: (status: number) => void;
 } = {}) {
   const env = options.env ?? process.env;
   const proxy = env.HYPERCRAWL_PROTECTED_PROXY?.trim() ?? "";
@@ -38,6 +39,7 @@ export async function protectedReader(seed: string, options: {
         proxy, protectedRead: true, maxBytes: robots ? 512 * 1024 : 2 * 1024 * 1024,
         timeoutMs: robots ? 5000 : 15000, ...(options.signal ? { signal: options.signal } : {}),
       });
+      if (!robots) options.onStatus?.(result.status);
       if (robots && (result.status === 404 || result.status === 410)) return "";
       if (result.status < 200 || result.status >= 300) throw new ProtectedReadError(`Protected GET stopped at HTTP ${result.status}.`);
       if (!/^(text\/(html|plain)|application\/xhtml\+xml)\b/i.test(result.contentType)) {

@@ -111,13 +111,28 @@ describe("anonymous public crawl MCP tool", () => {
     expect(Object.keys(tool!.inputSchema.properties!)).toEqual(["url"]);
     const result = await call({ url: "https://public.test/docs" });
     expect(result.isError).not.toBe(true);
-    expect(result.content).toEqual([{ type: "text", text: "# Public docs\n\nRead these instructions." }]);
+    expect(result.content).toEqual([
+      { type: "text", text: "# Public docs\n\nRead these instructions." },
+      { type: "text", text: "HTTP status: 200" },
+    ]);
+    expect(result.structuredContent).toEqual({ httpStatus: 200 });
     expect(network.requests).toHaveBeenCalledExactlyOnceWith("https://public.test/docs");
+  });
+
+  it.each([203, 404, 410, 429, 503])("reports HTTP %i even when the page is refused", async status => {
+    network.status = status;
+    const result = await call({ url: "https://public.test/docs" });
+    expect(Boolean(result.isError)).toBe(status >= 400);
+    expect(JSON.stringify(result.content)).not.toContain("answered 200");
+    expect(result.structuredContent).toEqual({ httpStatus: status });
+    expect(result.content).toContainEqual({ type: "text", text: "HTTP status: " + status });
+    expect(network.requests).toHaveBeenCalledTimes(1);
   });
 
   it.each(["http://127.0.0.1/", "http://10.0.0.1/", "http://169.254.169.254/", "http://[::1]/", "file:///tmp/document"])("rejects %s before network work", async (url) => {
     const result = await call({ url });
     expect(result.isError).toBe(true);
+    expect(result.structuredContent).toBeUndefined();
     expect(network.requests).not.toHaveBeenCalled();
   });
 

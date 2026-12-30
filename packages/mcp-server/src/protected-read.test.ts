@@ -97,9 +97,19 @@ it("protects explicit and automatic page reads from the first request", async ()
   for (const args of [{ url: "http://docs.gov/", protectIp: true }, { url: "http://reddit.com/" }]) {
     const result = await read(args);
     expect(result._meta).toMatchObject({ via: "protected" });
+    expect(result.structuredContent).toEqual({ httpStatus: 200 });
   }
   expect(requests).toEqual(["docs.gov:80/robots.txt", "docs.gov:80/", "reddit.com:80/robots.txt", "reddit.com:80/"]);
   expect(fetchHtml).not.toHaveBeenCalled();
+});
+
+it("reports a protected page refusal, not the status of robots.txt", async () => {
+  const requests = await fakeProxy(429);
+  const { read } = await fixture();
+  const result = await read({ url: "http://docs.test/", protectIp: true });
+  expect(result.isError).toBe(true);
+  expect(result.structuredContent).toEqual({ httpStatus: 429 });
+  expect(requests).toEqual(["docs.test:80/robots.txt", "docs.test:80/"]);
 });
 
 it.each([302, 429])("stops on HTTP %i without retries", async status => {

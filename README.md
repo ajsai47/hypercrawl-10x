@@ -149,6 +149,11 @@ More diagrams (how requests get in, safe actions, security, the package map) are
 
 ## Where a read runs
 
+For a single page, `hypercrawl_read` reports the HTTP status of the final document in
+`structuredContent.httpStatus` and a separate text block such as `HTTP status: 200`.
+The page stays in the first block. A refused page can still have a status, so check
+`isError` too. When no response code is available, the field is omitted.
+
 For the default MCP tool `hypercrawl_read`, choose the route before sending a request.
 
 | Task | Where it runs |

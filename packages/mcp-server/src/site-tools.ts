@@ -246,7 +246,7 @@ function classifyBodyProblem(html: string, richContent = false): CrawlEnvelope |
     return {
       code: "EMPTY",
       retryable: false,
-      error: "upstream answered 200 but the body is a soft-404 / document-not-found page",
+      error: "the response body is a soft-404 / document-not-found page",
     };
   }
   const markdown = htmlToMarkdown(html).trim();
@@ -254,7 +254,7 @@ function classifyBodyProblem(html: string, richContent = false): CrawlEnvelope |
     return {
       code: "EMPTY",
       retryable: false,
-      error: "upstream answered 200 but the body had no usable content",
+      error: "the response body had no usable content",
     };
   }
   // Chrome-heavy AEM/SPA stubs (Parker about): tens of KB of nav/chrome HTML but
@@ -268,7 +268,7 @@ function classifyBodyProblem(html: string, richContent = false): CrawlEnvelope |
     return {
       code: "EMPTY",
       retryable: false,
-      error: "upstream answered 200 but the body had no usable content",
+      error: "the response body had no usable content",
     };
   }
   return undefined;
