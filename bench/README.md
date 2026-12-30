@@ -263,11 +263,12 @@ labeller to judge `blocked` from the snapshot first.
 toolgen + extraction on every page with extraction gold and prints correct / wrong /
 abstained / accuracy, or `"accuracy": "not measured"` without a provider key.
 
-**Weekly run.** `.github/workflows/live-bench.yml` (cron Mondays 06:17 UTC +
-`workflow_dispatch`) runs live-smoke, the corpus suite when the runner has the corpus
-(`vars.BENCH_CORPUS_DIR`, `vars.LIVE_BENCH_RUNNER`; otherwise a notice and a skip),
-generates the results page into `bench/report/out/` and uploads it as an artifact. It
-needs no secrets; an `ANTHROPIC_API_KEY` secret, if one exists, turns on LLM extraction.
+**Weekly run.** Run `.github/workflows/live-bench.yml` manually or set the
+repository variable `ENABLE_LIVE_BENCH=true` to opt into Mondays at 06:17 UTC.
+The live smoke suite contacts public pages. The offline corpus suite runs only
+when the manifest and raw snapshots are present under `BENCH_CORPUS_DIR`
+(default `bench/corpus`). The workflow uploads results and the generated report
+as a seven-day artifact. It uses no model credentials.
 
 ### 8. live-smoke (opt-in)
 
