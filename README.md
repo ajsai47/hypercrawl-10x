@@ -151,8 +151,10 @@ More diagrams (how requests get in, safe actions, security, the package map) are
 
 For a single page, `hypercrawl_read` reports the HTTP status of the final document in
 `structuredContent.httpStatus` and a separate text block such as `HTTP status: 200`.
-The page stays in the first block. A refused page can still have a status, so check
-`isError` too. When no response code is available, the field is omitted.
+The page or error stays in the first block. The MCP `isError` flag also appears
+in `structuredContent.isError` and a separate text block such as `MCP isError: true`.
+Check it even for HTTP 200, which can accompany an unusable challenge page.
+When the server has no HTTP code, it omits these extra fields and text blocks.
 
 For the default MCP tool `hypercrawl_read`, choose the route before sending a request.
 

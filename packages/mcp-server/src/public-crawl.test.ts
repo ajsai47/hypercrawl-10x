@@ -114,17 +114,20 @@ describe("anonymous public crawl MCP tool", () => {
     expect(result.content).toEqual([
       { type: "text", text: "# Public docs\n\nRead these instructions." },
       { type: "text", text: "HTTP status: 200" },
+      { type: "text", text: "MCP isError: false" },
     ]);
-    expect(result.structuredContent).toEqual({ httpStatus: 200 });
+    expect(result.structuredContent).toEqual({ httpStatus: 200, isError: false });
     expect(network.requests).toHaveBeenCalledExactlyOnceWith("https://public.test/docs");
   });
 
   it.each([203, 404, 410, 429, 503])("reports HTTP %i even when the page is refused", async status => {
     network.status = status;
     const result = await call({ url: "https://public.test/docs" });
-    expect(Boolean(result.isError)).toBe(status >= 400);
+    const isError = status >= 400;
+    expect(result.isError).toBe(isError);
     expect(JSON.stringify(result.content)).not.toContain("answered 200");
-    expect(result.structuredContent).toEqual({ httpStatus: status });
+    expect(result.structuredContent).toEqual({ httpStatus: status, isError });
+    expect(result.content).toContainEqual({ type: "text", text: "MCP isError: " + isError });
     expect(result.content).toContainEqual({ type: "text", text: "HTTP status: " + status });
     expect(network.requests).toHaveBeenCalledTimes(1);
   });
@@ -161,6 +164,9 @@ describe("anonymous public crawl MCP tool", () => {
     network.body = page.body; network.status = page.status;
     const result = await call({ url: "https://public.test" });
     expect(result.isError).toBe(true);
+    // A challenge can arrive with HTTP 200. Mirror the tool verdict, not the code.
+    expect(result.structuredContent).toEqual({ httpStatus: page.status, isError: true });
+    expect(result.content).toContainEqual({ type: "text", text: "MCP isError: true" });
     expect(network.requests).toHaveBeenCalledTimes(1);
   });
 });

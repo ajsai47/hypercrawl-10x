@@ -54,7 +54,7 @@ describe("snapshot reads fetch first, like markdown reads", () => {
       expect(r.isError).toBeFalsy();
       expect(textOf(r)).toContain("# Field notes");
       expect(metaOf(r)).toMatchObject({ via: "fetch" });
-      expect(r.structuredContent).toEqual({ httpStatus: 200 });
+      expect(r.structuredContent).toEqual({ httpStatus: 200, isError: false });
       expect(fetchPlain).toHaveBeenCalledTimes(1);
       expect(snapshotFromHtml).toHaveBeenCalledWith("https://notes.test/a", REAL);
       expect(fetchSnapshot).not.toHaveBeenCalled();
