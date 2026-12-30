@@ -1,3 +1,5 @@
+<img src="docs/img/hypercrawl.png" width="96" height="96" alt="">
+
 # HyperCrawl
 
 **Give your AI agent the web: read any page, pull the data, take actions. Self-hosted, with honest answers.**
