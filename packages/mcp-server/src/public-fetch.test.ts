@@ -70,7 +70,9 @@ describe("anonymous public HTTP", () => {
   });
   it("follows same-company redirects without forwarding credentials", async () => {
     transport.pages = [{ status: 301, body: "", location: "https://www.company.test/about" }, { body: "<main>About us</main>" }];
-    expect(await fetchPublicText("https://company.test/")).toBe("<main>About us</main>");
+    const onStatus = vi.fn();
+    expect(await fetchPublicText("https://company.test/", { onStatus })).toBe("<main>About us</main>");
+    expect(onStatus).toHaveBeenCalledExactlyOnceWith(200);
     expect(transport.urls).toEqual(["https://company.test/", "https://www.company.test/about"]);
   });
   it("treats a missing metadata document as empty instead of rendering its error page", async () => {

@@ -10,6 +10,7 @@ import { GuidedLoginStore } from "./guided-login.js";
 import { installRequestDrain } from "./request-drain.js";
 import { registerRunTools, type RunToolsDeps } from "./run-tools.js";
 import { applyToolsets, captureToolRegistrations } from "./toolsets.js";
+import { withHttpStatus } from "./http-status.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerSiteTools, type CrawlSnapshotLike } from "./site-tools.js";
 import { saveBrowserLogin } from "./browser-login.js";
@@ -1645,7 +1646,14 @@ export function createServer(deps: ServerDeps): McpServer {
   );
   // One public read path: hypercrawl_crawl_public is hypercrawl_crawl with public:true.
   async function crawlPublicResult(url: string) {
-    return { content: [{ type: "text" as const, text: await readPublicMarkdown(url) }] };
+    let status: number | undefined;
+    try {
+      const text = await readPublicMarkdown(url, code => { status = code; });
+      return withHttpStatus(status, { content: [{ type: "text", text }] });
+    } catch (error) {
+      if (status === undefined || !(error instanceof Error)) throw error;
+      return withHttpStatus(status, { isError: true, content: [{ type: "text", text: error.message }] });
+    }
   }
 
   /** A page the plain fetch may serve: no platform route, no residential-only host, no LinkedIn. */
@@ -1712,19 +1720,22 @@ export function createServer(deps: ServerDeps): McpServer {
       // default page budget (HYPERCRAWL_PAGE_BUDGET_MS). null only when that setting is 0.
       const deadlineAt = pageDeadlineAt(budget);
       if (args.protectIp === true) {
+        let status: number | undefined;
         try {
           const signal = deadlineAt === null ? extra.signal : AbortSignal.any([
             extra.signal, AbortSignal.timeout(Math.max(1, deadlineAt - Date.now())),
           ]);
-          const reader = await protectedReader(url, { signal });
+          const reader = await protectedReader(url, { signal, onStatus: code => { status = code; } });
           const body = await reader.read(url);
           const problem = classifyCrawlBody(body, { url, rendered: false });
           if (problem) throw new ProtectedReadError(problem.code + ": " + problem.error);
-          return { content: [{ type: "text" as const, text: format === "html" ? body : htmlToMarkdown(body) }],
-            _meta: { via: "protected" } };
+          return withHttpStatus(status, {
+            content: [{ type: "text", text: format === "html" ? body : htmlToMarkdown(body) }],
+            _meta: { via: "protected" },
+          });
         } catch (error) {
-          return { isError: true, content: [{ type: "text" as const,
-            text: error instanceof ProtectedReadError ? error.message : "Protected read failed. No direct fallback." }] };
+          return withHttpStatus(status, { isError: true, content: [{ type: "text",
+            text: error instanceof ProtectedReadError ? error.message : "Protected read failed. No direct fallback." }] });
         }
       }
       let html: string;
@@ -1740,7 +1751,7 @@ export function createServer(deps: ServerDeps): McpServer {
         const fetchEligible = format !== "html" && !includeData && !waitUntil &&
           !actions?.length && !backend && headless === undefined && plainFetchable(url);
         const storedLogin = fetchEligible && await hasStoredLogin(url);
-        let fetched: string | undefined;
+        let fetched: typeof page | undefined;
         if (fetchEligible && !storedLogin) {
           const ff = await fetchFirst(
             url,
@@ -1752,7 +1763,10 @@ export function createServer(deps: ServerDeps): McpServer {
               reject: (h, status) => classifyCrawlBody(h, { rendered: false, url, status })?.code ?? null,
             },
           );
-          if (ff.via === "fetch") { fetched = ff.html; via = "fetch"; } else fetchFirstReason = ff.reason;
+          if (ff.via === "fetch") {
+            fetched = { html: ff.html, status: ff.status };
+            via = "fetch";
+          } else fetchFirstReason = ff.reason;
         }
         const captureOpts = {
           actions: actions as CrawlAction[] | undefined,
@@ -1770,7 +1784,7 @@ export function createServer(deps: ServerDeps): McpServer {
         // When waitUntil is omitted, fetchCrawlPage retries EMPTY SPA shells
         // once with `load` (prospeo #230). Explicit waitUntil is honored as-is.
         page = fetched !== undefined
-          ? { html: fetched }
+          ? fetched
           : waitUntil
           ? await renderPage(url, { ...captureOpts, waitUntil })
           : await fetchCrawlPage(
@@ -1789,12 +1803,12 @@ export function createServer(deps: ServerDeps): McpServer {
       await deps.registry.recordRequest(deps.tenantId, new URL(url).hostname, "ok");
       if (includeData && format !== "html") {
         const { markdown, embedded, frameworks, dataHints } = extractPageData(html);
-        return {
+        return withHttpStatus(page.status, {
           content: [{ type: "text" as const, text: JSON.stringify({ markdown, embedded, frameworks, dataHints }, null, 2) }],
-        };
+        });
       }
       if (format === "html") {
-        return { content: [{ type: "text" as const, text: html }] };
+        return withHttpStatus(page.status, { content: [{ type: "text" as const, text: html }] });
       }
       // Same classifier as REST /v1/crawl: challenge/empty are errors, but a
       // video transcript or frames can rescue an otherwise EMPTY shell (#230).
@@ -1807,35 +1821,35 @@ export function createServer(deps: ServerDeps): McpServer {
       });
       const enriched = await crawlWithVideoEnrichment(html, url, { deadlineAt });
       if (bodyProblem && bodyProblem.code !== "EMPTY") {
-        return {
+        return withHttpStatus(page.status, {
           isError: true,
           content: [{ type: "text" as const, text: JSON.stringify({ url, blocked: true, ...bodyProblem }) }],
-        };
+        });
       }
       // Soft-404 / EMPTY from classifyCrawlBody is only rescued by real video
       // enrichment — not by boilerplate markdown that crawlHasUsableContent
       // would count as success (#230 lincoln Document Not Found).
       if (bodyProblem?.code === "EMPTY" && !enriched.video) {
-        return {
+        return withHttpStatus(page.status, {
           isError: true,
           content: [{ type: "text" as const, text: JSON.stringify({ url, blocked: true, ...bodyProblem }) }],
-        };
+        });
       }
       if (!enriched.usable) {
         const envelope = bodyProblem ?? {
           code: "EMPTY" as const,
           retryable: false,
-          error: "upstream answered 200 but the body had no usable content",
+          error: "the response body had no usable content",
         };
-        return {
+        return withHttpStatus(page.status, {
           isError: true,
           content: [{ type: "text" as const, text: JSON.stringify({ url, blocked: true, ...envelope }) }],
-        };
+        });
       }
-      return {
+      return withHttpStatus(page.status, {
         content: videoCrawlContentBlocks(enriched),
         _meta: { via, ...(via === "render" ? { fetchFirst: fetchFirstReason } : {}) },
-      };
+      });
     },
   );
 

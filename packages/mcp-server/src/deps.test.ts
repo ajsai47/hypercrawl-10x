@@ -169,7 +169,11 @@ describe("buildServerDeps", () => {
     }
   });
 
-  it("keeps a session-aware renderer inside the recovery pipeline", async () => {
+  it("keeps a session-aware renderer inside the recovery pipeline", async ({ onTestFinished }) => {
+    // The deadline and its remaining budget are sampled separately. Freeze
+    // only the clock so the exact first-render timeout is deterministic.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => { vi.useRealTimers(); });
     const renderHtml = vi.fn()
       .mockRejectedValueOnce(Object.assign(new Error("navigation timeout"), { name: "TimeoutError" }))
       .mockResolvedValueOnce("<html><h1>Company</h1></html>");

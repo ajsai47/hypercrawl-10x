@@ -18,6 +18,7 @@ import {
   FETCH_FIRST_MIN_TEXT_CHARS, fetchFirst, fetchFirstEnabled, fetchRenderedSnapshot, htmlToMarkdown, mainTextChars, pageDeadlineAt,
   type FetchedDoc,
 } from "@hypercrawl/core";
+import { withHttpStatus } from "./http-status.js";
 import { egressUrl } from "./egress-url.js";
 
 export interface SnapshotFetchResult {
@@ -111,7 +112,7 @@ export function registerSnapshotRead(
             const s = await ff.snapshotFromHtml(url, r.html);
             const out = await respond({ html: r.html, finalUrl: url, aria: s.aria, title: s.title }, "fetch") ??
               await unstyled({ html: r.html, finalUrl: url, aria: s.aria, title: s.title }, "fetch");
-            if (out) return out;
+            if (out) return withHttpStatus(r.status, out);
             fetchFirstReason = "snapshot-empty";
           } catch {
             fetchFirstReason = "snapshot-error";
@@ -139,10 +140,10 @@ export function registerSnapshotRead(
         ...(page.status !== undefined ? { status: page.status } : {}),
         ...(page.blocked !== undefined ? { blocked: page.blocked } : {}),
       });
-      if (problem) return err({ url, blocked: true, ...problem });
-      return (await respond(page, "render")) ??
+      if (problem) return withHttpStatus(page.status, err({ url, blocked: true, ...problem }));
+      return withHttpStatus(page.status, (await respond(page, "render")) ??
         (mainTextChars(htmlToMarkdown(html)) >= FETCH_FIRST_MIN_TEXT_CHARS ? await unstyled(page, "render") : undefined) ??
-        err({ url, blocked: true, code: "EMPTY", retryable: false, error: "the rendered page has no accessible content" });
+        err({ url, blocked: true, code: "EMPTY", retryable: false, error: "the rendered page has no accessible content" }));
 
       /**
        * An empty tree over HTML that reads as a real page: the content is there but the page's

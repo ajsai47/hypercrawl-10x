@@ -43,6 +43,7 @@ describe("hypercrawl_crawl fetch first", () => {
     expect(r.isError).not.toBe(true);
     expect(text(r)).toContain("# Plan published");
     expect(r._meta).toMatchObject({ via: "fetch" });
+    expect(r.structuredContent).toEqual({ httpStatus: 200, isError: false });
     await t.close();
   });
 
@@ -52,6 +53,15 @@ describe("hypercrawl_crawl fetch first", () => {
     expect(t.fetchHtml).toHaveBeenCalledTimes(1);
     expect(text(r)).toContain("# Rendered page");
     expect(r._meta).toMatchObject({ via: "render", fetchFirst: "app-shell" });
+    expect(r.structuredContent).toBeUndefined(); // No document status from this renderer.
+    await t.close();
+  });
+
+  it("uses the rendered document status, not the discarded fetch", async () => {
+    const t = await connect(ok(SHELL), { fetchPage: async () => ({ html: RENDERED, status: 203 }) });
+    const r = await t.crawl({});
+    expect(r.structuredContent).toEqual({ httpStatus: 203, isError: false });
+    expect(r.content).toContainEqual({ type: "text", text: "HTTP status: 203" });
     await t.close();
   });
 

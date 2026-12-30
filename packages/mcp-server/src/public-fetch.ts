@@ -80,7 +80,7 @@ async function documentText(url: URL, bytes: Buffer): Promise<string> {
   }
 }
 
-function readText(url: URL, signal: AbortSignal): Promise<TextResponse> {
+function readText(url: URL, signal: AbortSignal, onStatus?: (status: number) => void): Promise<TextResponse> {
   return new Promise((resolve, reject) => {
     const get = url.protocol === "https:" ? httpsGet : httpGet;
     const options: RequestOptions & { autoSelectFamily: boolean } = {
@@ -106,6 +106,8 @@ function readText(url: URL, signal: AbortSignal): Promise<TextResponse> {
     };
     const req = get(url, options, (response) => {
       const status = response.statusCode ?? 0;
+      // Keep the final response even if its body is refused. Never report a followed redirect.
+      if (status < 300 || status >= 400 || !response.headers.location) onStatus?.(status);
       if ((status >= 300 && status < 400) || status === 404 || status === 410) {
         response.resume();
         resolve({ status, ...(response.headers.location ? { location: response.headers.location } : {}), text: "" });
@@ -148,14 +150,14 @@ function readText(url: URL, signal: AbortSignal): Promise<TextResponse> {
 }
 
 /** Bounded, credential-free HTTP GET. Redirects stay on the same company host. */
-export async function fetchPublicText(raw: string, options: { signal?: AbortSignal } = {}): Promise<string> {
+export async function fetchPublicText(raw: string, options: { signal?: AbortSignal; onStatus?: (status: number) => void } = {}): Promise<string> {
   let url = publicUrl(raw);
   const companyHost = url.hostname.toLowerCase().replace(/^www\./, "");
   const signal = options.signal
     ? AbortSignal.any([options.signal, AbortSignal.timeout(8000)])
     : AbortSignal.timeout(8000);
   for (let hops = 0; hops < 5; hops++) {
-    const result = await readText(url, signal);
+    const result = await readText(url, signal, options.onStatus);
     if (result.status < 300 || result.status >= 400) return result.text;
     if (!result.location) throw new Error("public HTTP redirect lacks a destination");
     const next = new URL(result.location, url);
