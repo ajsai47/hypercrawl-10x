@@ -451,9 +451,8 @@ describe("act: verb-level write rules", () => {
 describe("bridge contract", () => {
   const defaultFacades = () => FACADES.filter((f) => TOOLSETS.verbs!.includes(f.name));
 
-  // packages/bridge mcp-gateway reads LinkedIn through the user's Chrome (approved-URL check,
-  // navigation check, sanitised result) only for a call NAMED hypercrawl_linkedin_read. A verb
-  // that routed there would reach the server-side handler instead (VM profile fallback).
+  // The gateway handles LinkedIn locally. Never alias the read verb to the hosted
+  // LinkedIn handler, which can use a separate server profile.
   it("no default verb routes to hypercrawl_linkedin_read; it stays listed by name", () => {
     for (const f of defaultFacades()) expect({ verb: f.name, targets: f.targets }).not.toEqual(
       expect.objectContaining({ targets: expect.arrayContaining(["hypercrawl_linkedin_read"]) }));

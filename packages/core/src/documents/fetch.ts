@@ -29,6 +29,8 @@ export interface DocumentFetchOptions {
   signal?: AbortSignal;
   /** Send through this HTTP(S)/SOCKS5 proxy URL: the one the page render would have used. */
   proxy?: string;
+  /** Single public GET for protected crawl traffic. No redirects or private-network override. */
+  protectedRead?: boolean;
 }
 
 export type DocumentFetcher = (url: string, opts: DocumentFetchOptions) => Promise<FetchedBytes>;
@@ -50,7 +52,7 @@ const dispatchers = new Map<string, any>();
  * included) before the request is sent, exactly as the browser's route guard does
  * for a proxied page.
  */
-async function proxiedFetch(url: string, proxy: string, signal: AbortSignal): Promise<Response> {
+async function proxiedFetch(url: string, proxy: string, signal: AbortSignal, protectedRead = false): Promise<Response> {
   const undici: any = await import("undici");
   let dispatcher = dispatchers.get(proxy);
   if (!dispatcher) {
@@ -60,15 +62,15 @@ async function proxiedFetch(url: string, proxy: string, signal: AbortSignal): Pr
   }
   let current = new URL(url);
   for (let hop = 0; hop <= 5; hop++) {
-    await assertAllowedUrl(current);
+    await assertAllowedUrl(current, protectedRead ? { allowPrivate: false } : {});
     const res: Response = await undici.fetch(current.href, {
       dispatcher,
       redirect: "manual",
       signal,
-      headers: { accept: DOCUMENT_ACCEPT, "user-agent": UA },
+      headers: { accept: protectedRead ? "text/html,text/plain,application/xhtml+xml" : DOCUMENT_ACCEPT, "user-agent": UA },
     });
     const location = res.headers.get("location");
-    if (!REDIRECTS.has(res.status) || !location) {
+    if (protectedRead || !REDIRECTS.has(res.status) || !location) {
       Object.defineProperty(res, "url", { value: current.href });
       return res;
     }
@@ -87,8 +89,9 @@ async function proxiedFetch(url: string, proxy: string, signal: AbortSignal): Pr
  */
 export const fetchDocumentBytes: DocumentFetcher = async (url, opts) => {
   const signal = opts.signal ? AbortSignal.any([opts.signal, AbortSignal.timeout(opts.timeoutMs)]) : AbortSignal.timeout(opts.timeoutMs);
+  if (opts.protectedRead && !opts.proxy) throw new Error("Protected read requires a proxy");
   const res = opts.proxy
-    ? await proxiedFetch(url, opts.proxy, signal)
+    ? await proxiedFetch(url, opts.proxy, signal, opts.protectedRead)
     : await egressFetch(url, { headers: { accept: DOCUMENT_ACCEPT, "user-agent": UA }, signal });
   const contentType = res.headers.get("content-type") ?? "";
   const declared = Number(res.headers.get("content-length") ?? NaN);

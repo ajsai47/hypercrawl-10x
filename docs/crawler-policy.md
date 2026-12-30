@@ -7,6 +7,34 @@ request.
 Customers decide what to crawl. They must have the right to collect the data they target.
 HyperCrawl does not check that right for them.
 
+## Protected MCP reads
+
+The Collector gateway and the MCP engine share the policy in
+`packages/bridge/src/read-routing.ts`. The default `hypercrawl_read` requires the protected
+route for site mode and for Instagram, Facebook, TikTok, X/Twitter, Reddit, Indeed,
+Glassdoor, ZipRecruiter, Crunchbase and ZoomInfo, including subdomains. For other hosts
+set `protectIp: true` when the job needs it. A false flag cannot override automatic
+protection. LinkedIn goes through the on-device Collector and rejects conflicting options.
+The hosted engine refuses a generic LinkedIn read. The separate hosted
+`hypercrawl_linkedin_read` tool can use a configured server profile, so use it only
+when that identity is approved.
+
+`packages/mcp-server/src/protected-read.ts` checks the metered host list and operator
+pause before using the dedicated exit. It reads robots.txt (512 KiB, 5 seconds) and
+checks access before fetching content (2 MiB, 15 seconds per GET). Missing robots.txt
+(404 or 410) means no rules. Other failed requests, redirects, access denials, challenges,
+sign-in walls and rate limits stop the job. The ordinary fetch ladder, browser state,
+sitemap discovery, direct proxy bypass list and video fetches are outside this path.
+The protected throttle uses the same delay settings described below and reads its own
+robots rules through the pinned proxy. Site reads run serially and follow links within
+the original origin. They honor a smaller `maxPages` and reject values above 50.
+
+The route applies to `hypercrawl_read` and explicit `protectIp: true` on the older
+`hypercrawl_crawl` page and markdown site modes. Other tools and REST calls have their
+own policies. Never switch tools to retry a failed protected read over a different network.
+A successful page reports `_meta.via` as `protected`, and a site reports `via` in the
+result. This identifies the transport, not the provider or externally observed IP.
+
 ## Pacing
 
 HyperCrawl spaces the requests it sends to each host. `buildServerDeps`

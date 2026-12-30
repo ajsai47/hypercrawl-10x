@@ -1,3 +1,4 @@
+import { readRoute, READ_INSTRUCTIONS } from "./read-routing.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { CallToolRequestSchema, CallToolResultSchema, ListToolsRequestSchema, SetLevelRequestSchema, McpError, ErrorCode } from "@modelcontextprotocol/sdk/types.js";
@@ -59,7 +60,7 @@ export function createCollectorMcpGateway(catalog: ToolCatalog, readPage: PageRe
     return peer.closePromise;
   }
   async function createPeer(): Promise<Peer> {
-    const server = new Server(catalog.serverInfo, { capabilities: { tools: {}, logging: {} } });
+    const server = new Server(catalog.serverInfo, { capabilities: { tools: {}, logging: {} }, instructions: READ_INSTRUCTIONS });
     let peer: Peer;
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),
@@ -76,16 +77,24 @@ export function createCollectorMcpGateway(catalog: ToolCatalog, readPage: PageRe
     server.setRequestHandler(CallToolRequestSchema, async (request, extra): Promise<CallToolResult> => {
       if (closing || peer.closed || extra.signal.aborted) throw new Error("HyperCrawl connection is closing");
       if (!names.has(request.params.name)) throw new Error("Unknown HyperCrawl tool");
-      if (request.params.name === "hypercrawl_linkedin_read") {
+      const args = request.params.arguments ?? {};
+      const route = request.params.name === "hypercrawl_read" ? readRoute(args)
+        : request.params.name === "hypercrawl_crawl" && args.protectIp === true ? "protected" : undefined;
+      if (route === "device" || request.params.name === "hypercrawl_linkedin_read") {
         let target: string;
         try {
-          const { url } = z.object({ url: z.string().optional() }).strict().parse(request.params.arguments ?? {});
+          // Only a plain read may enter the signed-in profile. In particular,
+          // never reinterpret an anonymous or IP-protected request as local.
+          const { url } = route === "device"
+            ? z.object({ url: z.string(), mode: z.literal("page").optional(), format: z.literal("markdown").optional() }).strict().parse(args)
+            : z.object({ url: z.string().optional() }).strict().parse(args);
           target = normalizeLinkedInReadUrl(url ?? "https://www.linkedin.com/feed/");
         } catch { return { isError: true, content: [{ type: "text", text: "Invalid LinkedIn read arguments or unsupported URL." }] }; }
         peer.active += 1;
         try {
           const page = PageReadResultSchema.parse(await readPage(target, () => extra.signal.aborted || closing || peer.closed));
           if (normalizeLinkedInReadUrl(page.url) !== target) throw new Error("Collector navigation changed");
+          if (route === "device") return { content: [{ type: "text", text: page.text }], _meta: { via: page.source } };
           const safe = { url: page.url, title: page.title, text: page.text, authenticated: page.authenticated, source: page.source,
             ...(isLinkedInPeopleSearchUrl(target) ? { people: extractLinkedInPeople(page.html) } : {}),
             ...(/\/in\/[\w-]+\/$/.test(target) ? { connectionsUrl: extractLinkedInConnectionsUrl(page.html) } : {}),
@@ -120,7 +129,14 @@ export function createCollectorMcpGateway(catalog: ToolCatalog, readPage: PageRe
         }
         client = await peer.remote;
         if (extra.signal.aborted || closing || peer.closed) throw new Error("HyperCrawl connection is closing");
-        return CallToolResultSchema.parse(await client.callTool({ ...request.params, arguments: request.params.arguments ?? {} }, undefined, {
+        // Older engines do not understand protection. Never send them a risky URL.
+        if (route === "protected") {
+          const read = (await client.listTools()).tools.find(t => t.name === request.params.name);
+          if (!read?.inputSchema.properties || !Object.hasOwn(read.inputSchema.properties, "protectIp")) {
+            return { isError: true, content: [{ type: "text", text: "Update the VM and refresh the Collector catalog for protected reads." }] };
+          }
+        }
+        return CallToolResultSchema.parse(await client.callTool({ ...request.params, arguments: route === "protected" ? { ...args, protectIp: true } : args }, undefined, {
           signal: extra.signal, timeout: 2_147_483_647,
           onprogress: progress => {
             const progressToken = request.params._meta?.progressToken;

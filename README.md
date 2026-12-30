@@ -145,6 +145,34 @@ More diagrams (how requests get in, safe actions, security, the package map) are
 - **Escalation for blocked pages.** Direct fetch, then an optional residential proxy,
   CAPTCHA solver and managed unblocker, all opt-in by configuration.
 
+## Where a read runs
+
+For the default MCP tool `hypercrawl_read`, choose the route before sending a request.
+
+| Task | Where it runs |
+| --- | --- |
+| Approved LinkedIn page in the current Chrome profile | The local Collector reads it on the device. Chrome uses its existing network. |
+| One ordinary public page, such as documentation or news | The MCP engine runs it on the VM when hosted. Use `public: true` for an anonymous GET. |
+| Whole site, supported social host, job board or directory | The engine requires a metered proxy before the first request, including robots.txt. |
+| Other repeated reads, previously limited sites or explicit IP protection | Set `protectIp: true` on each read before starting. |
+
+A local stdio launcher can forward work to a VM. A standalone server runs on its own host.
+For an existing tab, native app, device-bound sign-in or MFA, keep the interaction on the
+device with an authorized local tool or the user. Collector page reads support LinkedIn only.
+
+**IPRoyal setup.** On the engine, supply the HTTP(S) proxy URL through the secret
+`HYPERCRAWL_PROTECTED_PROXY`. Put its exact host or IP in `HYPERCRAWL_METERED_PROXY_HOSTS`.
+Use a sticky exit if a job needs a stable IP. Keep the dedicated exit separate from the
+ordinary proxy pool and optional escalation settings to avoid paying for routine reads.
+The SSH launcher still requires its existing default egress configuration.
+Refresh the [Collector catalog and broker](docs/linkedin-current-profile.md#connect) after upgrading both ends.
+
+Protected reads use bounded anonymous GETs. With missing or paused protection they stop.
+Site mode now requires that configuration and follows same-origin links for up to 50 pages.
+See [routing details and limits](docs/crawler-policy.md#protected-mcp-reads).
+Verify the exit with an authorized IP echo endpoint before relying on a particular provider.
+A proxy changes the address seen by the site. It does not hide an account or grant access.
+
 ## Quick start
 
 Requires Node 22+.
