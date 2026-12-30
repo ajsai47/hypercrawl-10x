@@ -6,7 +6,7 @@ HyperCrawl is configured with environment variables. All are optional. Variables
 secret are never printed by `hypercrawl doctor` (it shows only set/unset and length).
 Run `hypercrawl doctor` to validate the current environment.
 
-186 variables in 20 groups.
+187 variables in 20 groups.
 
 ## Core
 
@@ -152,6 +152,7 @@ Run `hypercrawl doctor` to validate the current environment.
 | `HYPERCRAWL_PROXY_HOME_GEO` |  |  | Owner home location (country[/region[/city]]) filled into {country}/{region}/{city} of an account's sticky exit when the caller gives no geo. |
 | `HYPERCRAWL_PROXY_GEO_CASE` | `lower-alnum` |  | How multi-word geo values are spelled in a proxy template (newyork, new_york, new-york). |
 | `HYPERCRAWL_PROXY_BYPASS` | `.gov,.mil` |  | Chromium-style proxy bypass list. Empty disables bypassing. |
+| `HYPERCRAWL_PROTECTED_PROXY` |  | yes | Pinned HTTP(S) exit for protected MCP reads. Also list its host in HYPERCRAWL_METERED_PROXY_HOSTS. |
 | `HYPERCRAWL_RESIDENTIAL_PROXY` |  | yes | Residential exit used to escalate soft-blocked pages. |
 | `HYPERCRAWL_NATIVE_PROXY` |  | yes | Sticky exit for native platform capture. |
 | `HYPERCRAWL_INSTAGRAM_PROXY` |  | yes | Pinned exit for Instagram account profiles. |

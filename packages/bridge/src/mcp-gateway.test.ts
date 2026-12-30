@@ -9,7 +9,7 @@ import type { RemoteClient, ToolCatalog } from "./collector-mcp-remote.js";
 
 const config = { extensionId: "abcdefghijklmnopabcdefghijklmnop", token: "t".repeat(48), tenant: "local" as const, port: 9867 };
 const catalog: ToolCatalog = { serverInfo: { name: "hypercrawl", version: "test" }, tools:
-  ["hypercrawl_linkedin_read", "hypercrawl_status", "hypercrawl_browser_open", "hypercrawl_browser_list"].map(name => ({ name, inputSchema: { type: "object" as const } })) };
+  ["hypercrawl_linkedin_read", "hypercrawl_read", "hypercrawl_status", "hypercrawl_browser_open", "hypercrawl_browser_list"].map(name => ({ name, inputSchema: { type: "object" as const } })) };
 const closes: Array<() => Promise<unknown>> = [];
 afterEach(async () => { for (const close of closes.splice(0).reverse()) await close(); });
 async function fixture(opts: Parameters<typeof createCollectorMcpGateway>[3] = {}) {
@@ -39,10 +39,56 @@ async function extension(broker: { port: number }) {
 const page = (url: string) => ({ url, title: "Feed", html: "<main>Safe content</main>", text: "Safe content", authenticated: true, source: "chrome-profile" });
 
 describe("Collector MCP sessions", () => {
+  it("routes a plain LinkedIn read to Chrome only, including when Chrome is offline", async () => {
+    const f = await fixture();
+    const { client } = await f.connect();
+    const url = "https://www.linkedin.com/in/example/";
+    const read = (args = {}) => client.callTool({ name: "hypercrawl_read", arguments: { url, ...args } });
+    expect(client.getInstructions()).toContain("protectIp");
+    expect((await read()).isError).toBe(true);
+    const ws = await extension(f.broker);
+    const visited: string[] = [];
+    ws.on("message", raw => {
+      const req = JSON.parse(String(raw));
+      visited.push(req.url);
+      ws.send(JSON.stringify({ id: req.id, ok: true, result: page(req.url) }));
+    });
+    const result = await read();
+    expect(result._meta).toMatchObject({ via: "chrome-profile" });
+    expect(result.content).toEqual([{ type: "text", text: "Safe content" }]);
+    for (const args of [{ public: true }, { protectIp: true }, { mode: "site" }, { actions: [] }]) {
+      expect((await read(args)).isError).toBe(true);
+    }
+    expect(visited).toEqual([url]);
+    expect(f.createRemote).not.toHaveBeenCalled();
+  });
+
+  it("forwards ordinary reads and checks VM protection support before sending a sensitive URL", async () => {
+    const f = await fixture();
+    const { client } = await f.connect();
+    const original = f.createRemote.getMockImplementation()!;
+    let supported = false;
+    f.createRemote.mockImplementationOnce(async () => {
+      const remote = await original();
+      remote.listTools = async () => ({ tools: [{ name: "hypercrawl_read",
+        inputSchema: { type: "object", ...(supported ? { properties: { protectIp: { type: "boolean" } } } : {}) } }] });
+      return remote;
+    });
+    const read = (url: string) => client.callTool({ name: "hypercrawl_read", arguments: { url } });
+    expect((await read("https://docs.test/")).isError).toBeFalsy();
+    const call = f.clients[0]!.callTool;
+    expect(call.mock.calls[0]![0].arguments).toEqual({ url: "https://docs.test/" });
+    expect((await read("https://x.com/")).isError).toBe(true);
+    expect(call).toHaveBeenCalledOnce();
+    supported = true;
+    expect((await read("https://x.com/")).isError).toBeFalsy();
+    expect(call.mock.calls[1]![0].arguments).toEqual({ url: "https://x.com/", protectIp: true });
+  });
+
   it("initializes more than two real peers without VM engines", async () => {
     const f = await fixture(); const peers = await Promise.all([f.connect(), f.connect(), f.connect(), f.connect()]);
     expect(new Set(peers.map(p => p.transport.sessionId)).size).toBe(4);
-    for (const { client } of peers) { expect((await client.listTools()).tools).toHaveLength(4); await client.ping(); }
+    for (const { client } of peers) { expect((await client.listTools()).tools).toHaveLength(catalog.tools.length); await client.ping(); }
     expect(f.createRemote).not.toHaveBeenCalled();
   });
   it("retains bearer, Host and no-Origin gates on all MCP methods", async () => {
@@ -126,7 +172,7 @@ describe("Collector MCP sessions", () => {
   it("keeps the local peer alive when Collector is disconnected", async () => {
     const f = await fixture(); const { client } = await f.connect();
     expect((await client.callTool({ name: "hypercrawl_linkedin_read" })).isError).toBe(true);
-    expect((await client.listTools()).tools).toHaveLength(4);
+    expect((await client.listTools()).tools).toHaveLength(catalog.tools.length);
     expect(f.createRemote).not.toHaveBeenCalled();
   });
   it("isolates stateful remote engines and closes only the terminating peer's engine", async () => {
@@ -166,7 +212,7 @@ describe("Collector MCP sessions", () => {
     const controller = new AbortController();
     const pending = client.callTool({ name: "hypercrawl_browser_list" }, undefined, { signal: controller.signal });
     const failed = expect(pending).rejects.toThrow();
-    await ready; await client.ping(); expect((await client.listTools()).tools).toHaveLength(4);
+    await ready; await client.ping(); expect((await client.listTools()).tools).toHaveLength(catalog.tools.length);
     controller.abort(); await failed; await cancelled;
     expect(f.clients[0]!.close).not.toHaveBeenCalled();
   });

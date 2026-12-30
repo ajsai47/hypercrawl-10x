@@ -441,7 +441,7 @@
   },
   {
    "name": "hypercrawl_read",
-   "description": "Pages as markdown. mode=page (default): url, rendered only when needed; actions run first; includeData adds embedded JSON; public=true: anonymous HTTP GET only. mode=site: crawl from url (track=true diffs with the last crawl). LinkedIn: hypercrawl_linkedin_read.",
+   "description": "Read markdown. Page renders as needed. public=true: anonymous GET. Site mode and known social hosts require protected GETs. track=true diffs a site. LinkedIn: on-device Collector.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -457,6 +457,10 @@
      },
      "public": {
       "type": "boolean"
+     },
+     "protectIp": {
+      "type": "boolean",
+      "description": "Require a metered proxy from the first GET. No direct fallback."
      },
      "format": {
       "type": "string",
@@ -523,13 +527,6 @@
      },
      "concurrency": {
       "type": "number"
-     },
-     "fetchMode": {
-      "type": "string",
-      "enum": [
-       "browser",
-       "public-http-first"
-      ]
      },
      "previousHashes": {
       "type": "object",
@@ -1898,6 +1895,10 @@
       "type": "boolean",
       "description": "page: same as mode=public"
      },
+     "protectIp": {
+      "type": "boolean",
+      "description": "Require a metered proxy for a page or markdown site."
+     },
      "maxPages": {
       "type": "number",
       "description": "site/map: default 50"
@@ -2046,7 +2047,8 @@
       "type": "string",
       "enum": [
        "browser",
-       "public-http-first"
+       "public-http-first",
+       "protected"
       ]
      },
      "intent": {
@@ -2582,7 +2584,7 @@
   },
   {
    "name": "hypercrawl_read",
-   "description": "Pages as markdown. mode=page (default): url, rendered only when needed; actions run first; includeData adds embedded JSON; public=true: anonymous HTTP GET only. mode=site: crawl from url (track=true diffs with the last crawl). LinkedIn: hypercrawl_linkedin_read.",
+   "description": "Read markdown. Page renders as needed. public=true: anonymous GET. Site mode and known social hosts require protected GETs. track=true diffs a site. LinkedIn: on-device Collector.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -2598,6 +2600,10 @@
      },
      "public": {
       "type": "boolean"
+     },
+     "protectIp": {
+      "type": "boolean",
+      "description": "Require a metered proxy from the first GET. No direct fallback."
      },
      "format": {
       "type": "string",
@@ -2664,13 +2670,6 @@
      },
      "concurrency": {
       "type": "number"
-     },
-     "fetchMode": {
-      "type": "string",
-      "enum": [
-       "browser",
-       "public-http-first"
-      ]
      },
      "previousHashes": {
       "type": "object",

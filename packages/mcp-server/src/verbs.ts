@@ -22,6 +22,7 @@
  *    key with different arguments is refused. The record is in-process (24 h,
  *    bounded), so it does not survive a restart.
  */
+import { readRoute } from "@hypercrawl/bridge";
 import { z } from "zod";
 import type { Facade } from "./toolsets.js";
 import { currentTenant } from "./tenant-context.js";
@@ -56,6 +57,7 @@ const siteShape = {
   concurrency: num(),
   fetchMode: z.enum(["browser", "public-http-first"]).optional(),
 };
+const { fetchMode: _fetchMode, ...readSiteShape } = siteShape;
 const siteKeys = Object.keys(siteShape);
 const trackShape = {
   previousHashes: z.record(z.string(), z.string()).optional(),
@@ -79,13 +81,13 @@ const routeLogged = (intent: "read" | "data", candidate: (args: Record<string, u
 const READ: Facade = {
   name: "hypercrawl_read",
   description:
-    "Pages as markdown. mode=page (default): url, rendered only when needed; actions run first; includeData " +
-    "adds embedded JSON; public=true: anonymous HTTP GET only. mode=site: crawl from url (track=true diffs with " +
-    "the last crawl). LinkedIn: hypercrawl_linkedin_read.",
+    "Read markdown. Page renders as needed. public=true: anonymous GET. Site mode and known social hosts " +
+    "require protected GETs. track=true diffs a site. LinkedIn: on-device Collector.",
   shape: {
     url: str(),
     mode: z.enum(["page", "site"]).optional(),
     public: bool(),
+    protectIp: bool("Require a metered proxy from the first GET. No direct fallback."),
     format: z.enum(["markdown", "html"]).optional(),
     waitUntil,
     actions: z.array(z.record(z.string(), z.unknown())).optional()
@@ -94,19 +96,26 @@ const READ: Facade = {
     fetchFirst: bool(),
     backend,
     headless: bool(),
-    ...siteShape,
+    ...readSiteShape,
     ...trackShape,
   },
   route: (args) => {
     const mode = (args.mode as string | undefined) ?? "page";
     const rest = omit(args, ["mode"]);
-    // No LinkedIn mode: the bridge reads LinkedIn through the user's Chrome only for a call
-    // named hypercrawl_linkedin_read, which stays listed by name.
     if (mode !== "page" && mode !== "site") return { error: `mode must be page or site; for LinkedIn use hypercrawl_linkedin_read.` };
-    if (mode === "site") {
-      if (rest.public === true) return { error: "public applies to mode=page; for a site pass fetchMode=public-http-first." };
-      return { tool: "hypercrawl_crawl_site", args: { ...omit(rest, pageOnlyKeys), intent: "markdown" } };
+    const route = readRoute(args);
+    if (route === "device") return { error: "Use the on-device Collector for LinkedIn. A hosted profile requires separate approval." };
+    if (route === "protected") {
+      if (rest.public || rest.actions || rest.includeData || rest.backend || rest.headless !== undefined ||
+          rest.waitUntil || rest.format === "snapshot" || rest.fetchFirst !== undefined || rest.fetchMode) {
+        return { error: "Protected reads require a plain GET. Omit public, fetchMode and browser options." };
+      }
+      if (mode === "page") return { tool: "hypercrawl_crawl", args: { ...rest, protectIp: true } };
     }
+    if (mode === "site") {
+      return { tool: "hypercrawl_crawl_site", args: { ...omit(rest, [...pageOnlyKeys, "protectIp"]), fetchMode: "protected", intent: "markdown" } };
+    }
+    delete rest.protectIp;
     if (rest.public === true) return { tool: "hypercrawl_crawl_public", args: { url: rest.url } };
     // format=snapshot exists only with HYPERCRAWL_SNAPSHOT=1 (the facade schema refuses it otherwise).
     if (rest.format === "snapshot") return { tool: "hypercrawl_crawl_snapshot", args: pick(rest, SNAPSHOT_READ_KEYS) };
@@ -121,12 +130,14 @@ const READ: Facade = {
     },
   } : undefined,
   targets: ["hypercrawl_crawl", "hypercrawl_crawl_public", "hypercrawl_crawl_site", "hypercrawl_crawl_snapshot"],
-  injects: { hypercrawl_crawl_site: ["intent"] },
+  injects: { hypercrawl_crawl_site: ["intent", "fetchMode"] },
   passthrough: true,
   // budgetMs: the page deadline, a hidden hypercrawl_crawl option (docs/error-codes.md).
   hiddenArgs: ["budgetMs"],
   annotations: { readOnlyHint: true, openWorldHint: true },
-  invoke: routeLogged("read", (args) => `read:${args.mode === "site" ? "site" : args.public === true ? "public" : args.format === "snapshot" ? "snapshot" : "page"}`),
+  invoke: routeLogged("read", (args) => readRoute(args) === "protected"
+    ? (args.mode === "site" ? "read:protected-site" : "read:protected")
+    : `read:${args.public === true ? "public" : args.format === "snapshot" ? "snapshot" : "page"}`),
 };
 
 const DATA: Facade = {

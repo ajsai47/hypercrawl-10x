@@ -343,6 +343,7 @@ export const ENV_VARS = {
   HYPERCRAWL_PROXY_HOME_GEO: v({ group: "proxy", schema: str(), example: "us/or/portland", description: "Owner home location (country[/region[/city]]) filled into {country}/{region}/{city} of an account's sticky exit when the caller gives no geo." }),
   HYPERCRAWL_PROXY_GEO_CASE: v({ group: "proxy", schema: oneOf(["lower-alnum", "lower-underscore", "lower-dash"], "lower-alnum"), default: "lower-alnum", description: "How multi-word geo values are spelled in a proxy template (newyork, new_york, new-york)." }),
   HYPERCRAWL_PROXY_BYPASS: v({ group: "proxy", schema: strDefault(".gov,.mil"), default: ".gov,.mil", emptyIsValue: true, description: "Chromium-style proxy bypass list. Empty disables bypassing." }),
+  HYPERCRAWL_PROTECTED_PROXY: v({ group: "proxy", schema: url(HTTP), secret: true, description: "Pinned HTTP(S) exit for protected MCP reads. Also list its host in HYPERCRAWL_METERED_PROXY_HOSTS." }),
   HYPERCRAWL_RESIDENTIAL_PROXY: v({ group: "proxy", schema: url(PROXY), secret: true, description: "Residential exit used to escalate soft-blocked pages." }),
   HYPERCRAWL_NATIVE_PROXY: v({ group: "proxy", schema: url(PROXY), secret: true, description: "Sticky exit for native platform capture." }),
   HYPERCRAWL_INSTAGRAM_PROXY: v({ group: "proxy", schema: url(PROXY), secret: true, description: "Pinned exit for Instagram account profiles." }),

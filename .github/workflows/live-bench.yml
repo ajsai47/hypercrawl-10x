@@ -1,0 +1,48 @@
+name: Live benchmark
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    if: github.event_name == 'workflow_dispatch' || vars.ENABLE_LIVE_BENCH == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BENCH_LIVE: '1'
+      BENCH_CORPUS_DIR: ${{ vars.BENCH_CORPUS_DIR || 'bench/corpus' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --ignore-scripts --no-audit
+      - id: corpus
+        run: |
+          if [[ -f "$BENCH_CORPUS_DIR/manifest.json" && -d "$BENCH_CORPUS_DIR/raw" ]]; then
+            echo 'available=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice::No local corpus available, running the smoke suite only.'
+          fi
+      - name: Run smoke checks and any available offline corpus
+        env:
+          HAS_CORPUS: ${{ steps.corpus.outputs.available }}
+        run: |
+          extra=()
+          if [[ "$HAS_CORPUS" == true ]]; then extra+=(--suite live); fi
+          npm run bench -- --label weekly --suite live-smoke "${extra[@]}"
+      - run: npm run bench:report -- --out bench/report/out/index.html --md bench/report/out/benchmark.md
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: live-benchmark
+          path: |
+            bench/report/out/
+            bench/results/weekly.json
+          if-no-files-found: error
+          retention-days: 7

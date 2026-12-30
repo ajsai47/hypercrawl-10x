@@ -155,6 +155,7 @@ export const FACADES: Facade[] = [
       headless: bool(),
       fetchFirst: bool(),
       public: bool("page: same as mode=public"),
+      protectIp: bool("Require a metered proxy for a page or markdown site."),
       maxPages: num("site/map: default 50"),
       maxDepth: num(),
       sameOrigin: bool(),
@@ -174,6 +175,12 @@ export const FACADES: Facade[] = [
     route: (args) => {
       const mode = (args.mode as string | undefined) ?? "page";
       const rest = omit(args, ["mode"]);
+      if (rest.protectIp === true) {
+        if (mode === "public" || mode === "map" || rest.public || rest.fetchMode || rest.intent === "data") {
+          return { error: "IP protection requires a page or markdown site without other fetch modes." };
+        }
+        if (mode === "site") return { tool: "hypercrawl_crawl_site", args: { ...omit(rest, ["protectIp"]), fetchMode: "protected" } };
+      }
       if (mode === "public") return { tool: "hypercrawl_crawl_public", args: { url: rest.url } };
       if (mode === "site") return { tool: "hypercrawl_crawl_site", args: rest };
       if (mode === "map") return { tool: "hypercrawl_map", args: rest };

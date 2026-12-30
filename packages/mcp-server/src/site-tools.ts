@@ -1,3 +1,4 @@
+import { protectedReader, ProtectedReadError } from "./protected-read.js";
 import { z } from "zod";
 import { egressUrl } from "./egress-url.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -99,12 +100,13 @@ interface ScopeArgs {
   concurrency?: number;
   backend?: "playwright";
   headless?: boolean;
-  fetchMode?: "browser" | "public-http-first";
+  fetchMode?: "browser" | "public-http-first" | "protected";
 }
 
 /** crawl_site adds intent selection + the data-intent knobs (needle + aggregate budget). */
 const crawlShape = {
   ...scopeShape,
+  fetchMode: z.enum(["browser", "public-http-first", "protected"]).optional(),
   intent: z.enum(["markdown", "data"]).optional(),
   needle: z.string().optional(),
   maxUsd: z.number().positive().optional(),
@@ -844,14 +846,20 @@ export function registerSiteTools(server: McpServer, deps: SiteToolDeps): void {
         "tracking.error. Returns { pages, count, stoppedReason, removed?, tracking? }.",
       inputSchema: crawlShape,
     },
-    async (a: CrawlArgs) => {
+    async (a: CrawlArgs, extra) => {
       // TMN-1813 AC 2/4: same top-level envelope as hypercrawl_map above. The
       // per-page ok/error fields already isolate individual failures; this
       // catches the seed-URL and orchestration failures that used to arrive as
       // untyped MCP errors.
       try {
       const host = new URL(a.url).hostname;
-      const robots = await buildRobots(deps, a);
+      const protect = a.fetchMode === "protected";
+      if (protect && (a.intent === "data" || a.sameOrigin === false || a.respectRobots === false ||
+          a.backend || a.headless !== undefined || (a.maxPages ?? 0) > 50)) {
+        throw new ProtectedReadError("Protected site reads require same-origin markdown with robots enabled and at most 50 pages.");
+      }
+      const reader = protect ? await protectedReader(a.url, { signal: extra.signal }) : undefined;
+      const robots = reader ? undefined : await buildRobots(deps, a);
       if ((a.intent ?? "markdown") === "data" && deps.runAcquire) {
         const out = await crawlData(deps, a, robots);
         await deps.registry.recordRequest(deps.tenantId, host, "ok");
@@ -865,7 +873,28 @@ export function registerSiteTools(server: McpServer, deps: SiteToolDeps): void {
       const baseline = tracking ? tracking.baseline : a.previousHashes;
       const htmlByUrl = new Map<string, string>();
       const tdeps: TraverseDeps = { ...traverseDeps(deps, a, robots), onVisit: (u, html) => htmlByUrl.set(u, html) };
-      const r = await traverse(a.url, tdeps, traverseOpts(a));
+      // Protected jobs use link discovery only, without a separate sitemap transport.
+      // Stop the serial traversal on the first refusal, before updating a tracking baseline.
+      let stopped: ProtectedReadError | undefined;
+      if (reader) {
+        delete tdeps.seedUrls;
+        const discover = tdeps.discoverLinks;
+        tdeps.discoverLinks = (body, url) => discover(body, url).filter(reader.canRead);
+        tdeps.fetchPage = async url => {
+          if (stopped) throw stopped;
+          try {
+            const body = await reader.read(url);
+            const problem = classifyCrawlBody(body, { url, rendered: false });
+            if (problem) throw new ProtectedReadError(problem.code + ": " + problem.error);
+            return body;
+          } catch (error) {
+            stopped = error instanceof ProtectedReadError ? error : new ProtectedReadError("Protected read failed.");
+            throw stopped;
+          }
+        };
+      }
+      const r = await traverse(a.url, tdeps, { ...traverseOpts(a), ...(reader ? { concurrency: 1 } : {}) });
+      if (stopped) throw stopped;
       // TMN-1813 AC 4: per-page errors carry the machine-readable envelope
       // alongside the existing `error` string. Backward-compatible — existing
       // callers reading only {ok, error} still work.
@@ -900,6 +929,7 @@ export function registerSiteTools(server: McpServer, deps: SiteToolDeps): void {
             text: JSON.stringify(
               {
                 pages,
+                ...(reader ? { via: "protected" } : {}),
                 count: pages.length,
                 stoppedReason: r.stoppedReason,
                 ...(!a.track && a.previousHashes ? { removed } : {}),
@@ -912,6 +942,8 @@ export function registerSiteTools(server: McpServer, deps: SiteToolDeps): void {
         ],
       };
       } catch (err) {
+        if (a.fetchMode === "protected") return { isError: true, content: [{ type: "text" as const,
+          text: err instanceof ProtectedReadError ? err.message : "Protected site read failed. No direct fallback." }] };
         const envelope = classifyCrawlError(err);
         return { content: [{ type: "text" as const, text: JSON.stringify({ url: a.url, blocked: true, ...envelope }, null, 2) }] };
       }

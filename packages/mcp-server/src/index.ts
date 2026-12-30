@@ -1,3 +1,5 @@
+import { READ_INSTRUCTIONS } from "@hypercrawl/bridge";
+import { protectedReader, ProtectedReadError } from "./protected-read.js";
 import { buildLinkedInReader, type LinkedInReader } from "./linkedin-vm-read.js";
 import { createHash } from "node:crypto";
 import { runOnce, stable } from "./commit-once.js";
@@ -1129,7 +1131,7 @@ export function createHttpRequestServerFactory(
 }
 
 export function createServer(deps: ServerDeps): McpServer {
-  const server = new McpServer({ name: "hypercrawl", version: deps.version });
+  const server = new McpServer({ name: "hypercrawl", version: deps.version }, { instructions: READ_INSTRUCTIONS });
   installRequestDrain(server, () => deps.tenantId);
   // Every registration below is captured; applyToolsets (before return) picks what is listed.
   const toolCatalog = captureToolRegistrations(server);
@@ -1678,9 +1680,14 @@ export function createServer(deps: ServerDeps): McpServer {
         headless: headlessSchema,
         fetchFirst: z.boolean().optional(),
         public: z.boolean().optional(),
+        protectIp: z.boolean().optional(),
       }).catchall(z.unknown()),
     },
-    async (args) => {
+    async (args, extra) => {
+      if (args.protectIp === true && (args.public || args.actions || args.waitUntil || args.includeData ||
+          args.backend || args.headless !== undefined || args.fetchFirst !== undefined)) {
+        return { isError: true, content: [{ type: "text" as const, text: "Protected reads require a plain GET." }] };
+      }
       if (args.public === true) return crawlPublicResult(args.url);
       // Match REST /v1/crawl: fetch failures become structured envelopes
       // (UNREACHABLE / TIMEOUT / …) instead of raw Playwright strings (#230).
@@ -1704,6 +1711,22 @@ export function createServer(deps: ServerDeps): McpServer {
       // One deadline for the whole page: the caller's budget (short values already raised), else the
       // default page budget (HYPERCRAWL_PAGE_BUDGET_MS). null only when that setting is 0.
       const deadlineAt = pageDeadlineAt(budget);
+      if (args.protectIp === true) {
+        try {
+          const signal = deadlineAt === null ? extra.signal : AbortSignal.any([
+            extra.signal, AbortSignal.timeout(Math.max(1, deadlineAt - Date.now())),
+          ]);
+          const reader = await protectedReader(url, { signal });
+          const body = await reader.read(url);
+          const problem = classifyCrawlBody(body, { url, rendered: false });
+          if (problem) throw new ProtectedReadError(problem.code + ": " + problem.error);
+          return { content: [{ type: "text" as const, text: format === "html" ? body : htmlToMarkdown(body) }],
+            _meta: { via: "protected" } };
+        } catch (error) {
+          return { isError: true, content: [{ type: "text" as const,
+            text: error instanceof ProtectedReadError ? error.message : "Protected read failed. No direct fallback." }] };
+        }
+      }
       let html: string;
       // What the fetch layer knew about the body: HTTP status and the ladder's blocked flag.
       let page: import("./site-tools.js").CrawlPage = { html: "" };

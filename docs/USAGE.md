@@ -65,7 +65,7 @@ and the `core` facades still ignore undeclared keys. Main inputs and what comes 
 
 | Verb | Main inputs | Returns |
 | --- | --- | --- |
-| `read` | `url`; page: `format`, `waitUntil`, `actions`, `includeData`, `fetchFirst`; site: `maxPages`, `maxDepth`, `includePaths`, `excludePaths`, `respectRobots`, `concurrency`, `fetchMode`, `previousHashes`, `track`, `trackAs` | page: markdown (`_meta.via` says whether a plain fetch or a browser served it); site: `{pages, count, stoppedReason, removed?, tracking?}` |
+| `read` | `url`, `protectIp`, `format`. Ordinary pages also accept `waitUntil`, `actions`, `includeData`, `fetchFirst`. Protected sites accept `maxPages`, `maxDepth`, `includePaths`, `excludePaths`, `previousHashes`, `track`, `trackAs` | Page content with route in `_meta.via` when available. Site result includes `pages`, `count`, `via` and `stoppedReason`. |
 | `data` | `url`, `needle`, `learn`; acquire: `maxUsd`, `maxSlotSeconds`; extract: `domain`, `tool`; platform: `platform`, `capability`, `input`, `limit` | get: `{source, data?, embedded?, markdown?, learned?}`; acquire: `{data?, markdown?, tier, costUsd, slotSeconds, blocked, reason?, via, confidence?, attempts}`; platform: `{kind, records[], costUsd, engine}` |
 | `act` | `sessionId` for browser steps (`ref` or `selector`, `text`, `value`, `key`, ...); agent: `url`, `goal`, `driver`, `allowDomains`, `maxSteps`, `maxUsd`; apply: `url`, `profile`; script: `scriptId`, `inputs`, `author`; commits: `confirm`, `idempotencyKey` | the step's result; `snapshot` lists elements with stable `ref`s; `screenshot` is an image; script: see [Action scripts](actions.md) |
 | `find` | search: `query`, `provider`, `maxResults`, `scrape`; map: `url` and the site keys; platform: `platform`, `query` or `input` | search: `{results, count}`, plus `{blocked, attempts, error}` when the engine served a challenge; map: `{urls, count, stoppedReason}` |
@@ -74,11 +74,16 @@ and the `core` facades still ignore undeclared keys. Main inputs and what comes 
 | `runs` | `start`: run kind and input; `get` / `dataset`: run id | run state, then its dataset |
 | `status` | `domain`, `tool`, `limit` | version, configured capabilities, telemetry. `scripts` lists the **action scripts** (`{scripts: [{id, intent, site, authored, version?, host?}]}`; `domain` filters by site). `tools` / `tool` list learned **extraction tools** per domain (before Phase 8: `scripts` / `script`) |
 
-Examples (MCP `tools/call` arguments):
+See [where a read runs](../README.md#where-a-read-runs) for Collector, VM and proxy setup.
+For protected reads omit browser options, `fetchMode` and `public`. The older
+`hypercrawl_crawl_site` transport options remain available to that separate tool.
+
+Examples (MCP `tools/call` arguments)
 
 ```jsonc
-// hypercrawl_read: one page, then a whole site with change tracking
-{ "url": "https://example.com" }
+// hypercrawl_read. The second and third calls require the configured protected proxy.
+{ "url": "https://example.com", "public": true }
+{ "url": "https://example.com/directory", "protectIp": true }
 { "mode": "site", "url": "https://example.com", "maxPages": 50, "track": true }
 
 // hypercrawl_data: cheapest data path; the full ladder under a spend cap

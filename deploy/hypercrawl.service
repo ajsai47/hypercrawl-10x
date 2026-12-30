@@ -10,6 +10,7 @@ StartLimitBurst=10
 Type=simple
 WorkingDirectory=%h/hypercrawl
 EnvironmentFile=%h/.config/hypercrawl/env
+EnvironmentFile=-%h/.config/hypercrawl/iproyal.env
 ExecStart=/usr/bin/env node packages/cli/dist/serve.mjs serve --transport http
 KillMode=mixed
 TimeoutStopSec=30
