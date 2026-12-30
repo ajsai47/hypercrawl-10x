@@ -1,3 +1,5 @@
+<img src="icons/icon-128.png" width="64" height="64" alt="">
+
 # HyperCrawl Collector (Chrome MV3 extension)
 
 Reads LinkedIn through your current Chrome profile, and saves the open site's
