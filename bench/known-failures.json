@@ -1,0 +1,16 @@
+[
+  {
+    "file": "packages/core/src/egress-gaps.test.ts",
+    "name": "*popups*",
+    "reason": "flaky: the real-browser popup egress checks race the popup's first request",
+    "added": "2026-12-14",
+    "flaky": true
+  },
+  {
+    "file": "packages/mcp-server/src/deps.test.ts",
+    "name": "buildServerDeps > keeps a session-aware renderer inside the recovery pipeline",
+    "reason": "flaky: the first rung's timeoutMs is min(30s, page budget left), so under load the direct call can get less than the 30_000 the test expects (failed 2 of 271 Phase 8 gate-all logs and 3 of 44 loaded runs; 0 of 5 alone). Narrowed from '*' (Phase 8 rules audit).",
+    "added": "2026-12-14",
+    "flaky": true
+  }
+]

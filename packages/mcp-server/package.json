@@ -1,0 +1,24 @@
+{
+  "name": "@hypercrawl/mcp-server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@hypercrawl/agent": "*",
+    "@hypercrawl/bridge": "*",
+    "@hypercrawl/browser": "*",
+    "@hypercrawl/core": "*",
+    "@hypercrawl/db": "*",
+    "@hypercrawl/platforms": "*",
+    "@hypercrawl/registry": "*",
+    "@hypercrawl/router": "*",
+    "@hypercrawl/scripts": "*",
+    "@hypercrawl/shared": "*",
+    "@hypercrawl/toolgen": "*",
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "cheerio": "^1.0.0",
+    "marked": "18.0.11",
+    "zod": "^4.6.7"
+  }
+}
